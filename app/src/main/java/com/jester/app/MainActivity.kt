@@ -12,6 +12,7 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -54,13 +55,10 @@ class MainActivity : JesterActivity() {
     private var tab = Tab.SONGS
     private val tabViews = HashMap<Tab, TextView>()
     private lateinit var search: EditText
-    private lateinit var songBar: View
-    private lateinit var playlistBar: View
-    private lateinit var sortButton: TextView
     private lateinit var updateSlot: LinearLayout
 
     private val songAdapter = SongAdapter(onTap = { songs, i -> client.play(songs, i) }, onMenu = { songMenu(it) })
-    private val playlistAdapter = PlaylistAdapter(onTap = { open(it) }, onMenu = { playlistMenu(it) })
+    private val playlistAdapter = PlaylistAdapter(onTap = { open(it) }, onMenu = { playlistMenu(it) }, onNew = { newPlaylist() })
     private val prefs by lazy { getSharedPreferences("ui", Context.MODE_PRIVATE) }
     private val byName get() = prefs.getBoolean("sort_by_name", false)
 
@@ -74,7 +72,10 @@ class MainActivity : JesterActivity() {
 
         updateSlot = vertical().apply { setPadding(dp(16), 0, dp(16), 0) }
         top.addView(updateSlot)
+        addHeaderIcon(R.drawable.ic_search, "Buscar") { toggleSearch() }
+        addHeaderIcon(R.drawable.ic_sort, "Ordenar músicas") { chooseSort() }
         search = input("Buscar música ou artista")
+        search.show(savedInstanceState?.getBoolean("searching") == true)
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -82,18 +83,6 @@ class MainActivity : JesterActivity() {
         })
         top.addView(search, lp().margins(l = dp(16), t = dp(14), r = dp(16)))
         top.addView(tabs())
-        sortButton = button("", BtnStyle.GHOST) {
-            prefs.edit().putBoolean("sort_by_name", !byName).apply()
-            render()
-            list.scrollToPosition(0)
-        }.apply { textSize = 13.5f }
-        songBar = playRow({ songAdapter.songs.toList() }, sortButton)
-        top.addView(songBar)
-        playlistBar = horizontal().apply {
-            setPadding(dp(16), dp(10), dp(16), dp(4))
-            addView(button("+ Nova playlist") { newPlaylist() }, lp(WRAP))
-        }
-        top.addView(playlistBar)
 
         Updater.check()
         if (savedInstanceState == null) {
@@ -105,6 +94,39 @@ class MainActivity : JesterActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("tab", tab.name)
+        outState.putBoolean("searching", search.visibility == View.VISIBLE)
+    }
+
+    /** A lupa abre o campo já com o teclado; tocar de novo fecha e limpa a busca. */
+    private fun toggleSearch() {
+        val keyboard = getSystemService(InputMethodManager::class.java)
+        if (search.visibility == View.VISIBLE) {
+            keyboard.hideSoftInputFromWindow(search.windowToken, 0)
+            search.setText("")
+            search.show(false)
+        } else {
+            search.show(true)
+            search.requestFocus()
+            search.post { keyboard.showSoftInput(search, InputMethodManager.SHOW_IMPLICIT) }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    @Deprecated("API da Activity do sistema")
+    override fun onBackPressed() {
+        if (search.visibility == View.VISIBLE) toggleSearch() else super.onBackPressed()
+    }
+
+    private fun chooseSort() {
+        dialogBuilder()
+            .setTitle("Ordenar músicas")
+            .setSingleChoiceItems(arrayOf("Mais recentes", "Nome (A–Z)"), if (byName) 1 else 0) { dialog, i ->
+                dialog.dismiss()
+                prefs.edit().putBoolean("sort_by_name", i == 1).apply()
+                render()
+                list.scrollToPosition(0)
+            }
+            .show()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -181,11 +203,11 @@ class MainActivity : JesterActivity() {
     // Lista
 
     private fun tabs(): View = horizontal().apply {
-        setPadding(dp(12), dp(10), dp(12), 0)
+        setPadding(dp(16), dp(14), dp(16), dp(6))
         Tab.entries.forEach { t ->
             val view = text(t.label, 15f, bold = true).apply {
                 gravity = Gravity.CENTER
-                setPadding(0, dp(9), 0, dp(9))
+                setPadding(dp(18), dp(8), dp(18), dp(8))
                 setOnClickListener {
                     tab = t
                     render()
@@ -193,7 +215,7 @@ class MainActivity : JesterActivity() {
                 }
             }
             tabViews[t] = view
-            addView(view, lp(0, WRAP, 1f).margins(l = dp(4), r = dp(4)))
+            addView(view, lp(WRAP).margins(r = dp(8)))
         }
     }
 
@@ -204,21 +226,19 @@ class MainActivity : JesterActivity() {
             view.setTextColor(if (on) Palette.INK else Palette.MUTED)
         }
         setHeader("Jester", "${songCount(Library.songs.size)} • v${BuildConfig.VERSION_NAME}")
-        playlistBar.show(tab == Tab.PLAYLISTS)
         val query = fold(search.text.toString().trim())
         if (tab == Tab.PLAYLISTS) renderPlaylists(query) else renderSongs(query)
         playPending()
     }
 
     private fun renderPlaylists(query: String) {
-        songBar.show(false)
         if (list.adapter !== playlistAdapter) list.adapter = playlistAdapter
         val items = repo.playlists().filter { query in fold(it.name) }
         playlistAdapter.submit(items)
         when {
             items.isNotEmpty() -> showEmpty(null)
             query.isNotEmpty() -> showEmpty("Nada encontrado", "Nenhuma playlist com esse nome.")
-            else -> showEmpty("Nenhuma playlist", "Crie uma e monte a sua sequência.")
+            else -> showEmpty("Nenhuma playlist", "Crie uma e monte a sua sequência.", "Nova playlist" to { newPlaylist() })
         }
     }
 
@@ -229,9 +249,6 @@ class MainActivity : JesterActivity() {
         val songs = if (query.isEmpty()) source else source.filter { query in fold("${it.title} ${it.artist} ${it.album}") }
         songAdapter.submit(songs)
         songAdapter.setCurrent(client.player?.currentMediaItem?.mediaId)
-        songBar.show(songs.isNotEmpty())
-        sortButton.show(!favorites)
-        sortButton.text = if (byName) "A–Z ⇅" else "Recentes ⇅"
         when {
             songs.isNotEmpty() -> showEmpty(null)
             !Library.hasPermission(this) -> showEmpty(

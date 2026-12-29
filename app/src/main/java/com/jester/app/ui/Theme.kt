@@ -212,6 +212,35 @@ fun duration(ms: Long): String {
 
 fun songCount(n: Int) = if (n == 1) "1 música" else "$n músicas"
 
+/** Botão redondo com o andamento da música desenhado em volta. */
+class RingButton(context: Context) : ImageView(context) {
+    private val stroke = context.dpf(2.5f)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = stroke
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    /** De 0 a 1. */
+    var progress = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val r = minOf(width, height) / 2f - stroke
+        val cx = width / 2f
+        val cy = height / 2f
+        paint.color = Palette.GREEN
+        canvas.drawCircle(cx, cy, r, paint)
+        paint.color = Palette.GOLD
+        canvas.drawArc(cx - r, cy - r, cx + r, cy + r, -90f, 360f * progress.coerceIn(0f, 1f), false, paint)
+    }
+}
+
 /** Losangos de arlequim, como no fundo do ícone. */
 class HarlequinDrawable(private val base: Int, private val diamond: Int, private val tile: Float) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)

@@ -38,7 +38,7 @@ class PlaylistActivity : JesterActivity() {
         adapter.submit(songs)
         top.show(songs.isNotEmpty())
         if (songs.isNotEmpty() || !Library.loaded) showEmpty(null)
-        else showEmpty("Playlist vazia", "Na lista de músicas, toque nos três pontinhos e escolha \"Adicionar à playlist\".")
+        else showEmpty("Playlist vazia", "Na lista de músicas, segure uma música e escolha \"Adicionar à playlist\".")
     }
 
     private fun playlistMenu() {

@@ -14,6 +14,8 @@ import com.jester.app.R
 import com.jester.app.data.Playlist
 import com.jester.app.data.Song
 
+private const val COVER_DP = 64
+
 /** Linha com capa, dois textos e um botão à direita; serve para músicas e playlists. */
 class RowHolder(val row: LinearLayout, val cover: ImageView, val title: TextView, val subtitle: TextView, val action: ImageView) :
     RecyclerView.ViewHolder(row) {
@@ -23,13 +25,13 @@ class RowHolder(val row: LinearLayout, val cover: ImageView, val title: TextView
             val c = parent.context
             val row = c.horizontal().apply {
                 layoutParams = RecyclerView.LayoutParams(-1, WRAP)
-                setPadding(c.dp(16), c.dp(7), c.dp(4), c.dp(7))
+                setPadding(c.dp(16), c.dp(8), c.dp(16), c.dp(8))
                 background = ripple(rounded(Palette.NIGHT, 0f))
             }
-            val cover = c.coverView(12f, 26f)
-            row.addView(cover, lp(c.dp(52), c.dp(52)))
+            val cover = c.coverView(16f, 32f)
+            row.addView(cover, lp(c.dp(COVER_DP), c.dp(COVER_DP)))
             val texts = c.vertical()
-            val title = c.text("", 15.5f).apply {
+            val title = c.text("", 18f).apply {
                 typeface = c.font(Weight.BOLD)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -39,8 +41,8 @@ class RowHolder(val row: LinearLayout, val cover: ImageView, val title: TextView
                 ellipsize = TextUtils.TruncateAt.END
             }
             texts.addView(title)
-            texts.addView(subtitle, lp().margins(t = c.dp(1)))
-            row.addView(texts, lp(0, WRAP, 1f).margins(l = c.dp(14)))
+            texts.addView(subtitle, lp().margins(t = c.dp(2)))
+            row.addView(texts, lp(0, WRAP, 1f).margins(l = c.dp(16)))
             val action = c.iconButton(R.drawable.ic_more, "Opções", tint = Palette.MUTED) {}
             row.addView(action, lp(c.dp(48), c.dp(48)))
             return RowHolder(row, cover, title, subtitle, action)
@@ -57,7 +59,7 @@ class SongAdapter(
     val songs = ArrayList<Song>()
     private var current: String? = null
 
-    /** Quando existe, o botão da direita vira a alça de arrastar e o menu passa para o toque longo. */
+    /** O menu abre no toque longo; o botão da direita só aparece na playlist, como alça de arrastar. */
     var dragHelper: ItemTouchHelper? = null
 
     fun submit(list: List<Song>) {
@@ -90,7 +92,7 @@ class SongAdapter(
         }
         val helper = dragHelper
         if (helper == null) {
-            h.action.setOnClickListener { at { onMenu(songs[it]) } }
+            h.action.show(false)
         } else {
             h.action.setImageResource(R.drawable.ic_drag)
             h.action.contentDescription = "Arrastar para mudar a ordem"
@@ -107,15 +109,16 @@ class SongAdapter(
         val playing = song.uri.toString() == current
         h.title.text = song.title
         h.title.setTextColor(if (playing) Palette.GOLD else Palette.WHITE)
-        h.subtitle.text = "${song.artist} • ${duration(song.durationMs)}"
-        Covers.load(h.cover, song.uri.toString(), h.row.context.dp(52))
+        h.subtitle.text = song.subtitle
+        Covers.load(h.cover, song.uri.toString(), h.row.context.dp(COVER_DP))
     }
 }
 
 @SuppressLint("NotifyDataSetChanged")
 class PlaylistAdapter(
     private val onTap: (Playlist) -> Unit,
-    private val onMenu: (Playlist) -> Unit
+    private val onMenu: (Playlist) -> Unit,
+    private val onNew: () -> Unit
 ) : RecyclerView.Adapter<RowHolder>() {
 
     private var items: List<Playlist> = emptyList()
@@ -125,11 +128,21 @@ class PlaylistAdapter(
         notifyDataSetChanged()
     }
 
-    override fun getItemCount() = items.size
+    /** A última linha cria uma playlist; com a lista vazia, quem oferece isso é o aviso no centro da tela. */
+    override fun getItemCount() = if (items.isEmpty()) 0 else items.size + 1
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = RowHolder.create(parent)
 
     override fun onBindViewHolder(h: RowHolder, position: Int) {
-        val p = items[position]
+        val p = items.getOrNull(position)
+        h.action.show(p != null)
+        if (p == null) {
+            h.title.text = "Nova playlist"
+            h.subtitle.text = "Criar mais uma"
+            Covers.load(h.cover, null, 0)
+            h.row.setOnClickListener { onNew() }
+            h.row.setOnLongClickListener(null)
+            return
+        }
         h.title.text = p.name
         h.subtitle.text = songCount(p.songCount)
         Covers.load(h.cover, null, 0)

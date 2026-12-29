@@ -11,6 +11,10 @@ data class Song(
     val album: String,
     val durationMs: Long,
     val addedAt: Long
-)
+) {
+    /** "Artista - Álbum"; sem álbum de verdade, o Android repete o nome da pasta, que não interessa. */
+    val subtitle: String
+        get() = if (album.isBlank() || album == path.substringBeforeLast('/').substringAfterLast('/')) artist else "$artist - $album"
+}
 
 data class Playlist(val id: Long, val name: String, val songCount: Int)

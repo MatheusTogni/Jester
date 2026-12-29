@@ -79,6 +79,16 @@ object Library {
         }
     }
 
+    /** Fora da lista: áudios de conversa, gravações e sons curtos, que o Android também marca como música. */
+    private fun isSong(path: String, durationMs: Long): Boolean {
+        if ("/Music/Jester/" in path) return true
+        return durationMs >= MIN_DURATION_MS && !CHAT_AUDIO.containsMatchIn(path) && !RECORDING.containsMatchIn(path)
+    }
+
+    private const val MIN_DURATION_MS = 30_000L
+    private val CHAT_AUDIO = Regex("/(AUD|PTT)-\\d{8}-WA\\d+|/WhatsApp( Business)? Voice Notes/", RegexOption.IGNORE_CASE)
+    private val RECORDING = Regex("/(Recordings?|Voice ?Recorder|Sound ?Recorder|Call ?Recordings?|Gravações)/", RegexOption.IGNORE_CASE)
+
     @Suppress("DEPRECATION") // DATA continua legível e é estável quando o MediaStore refaz os ids.
     private fun query(context: Context): List<Song> {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
@@ -95,6 +105,7 @@ object Library {
         context.contentResolver.query(collection, columns, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null, null)?.use { c ->
             while (c.moveToNext()) {
                 val path = c.getString(1) ?: continue
+                if (!isSong(path, c.getLong(5))) continue
                 out += Song(
                     uri = ContentUris.withAppendedId(collection, c.getLong(0)),
                     path = path,

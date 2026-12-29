@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.RecoverableSecurityException
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -14,7 +15,6 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -47,8 +47,7 @@ abstract class JesterActivity : Activity() {
     private lateinit var miniCover: ImageView
     private lateinit var miniTitle: TextView
     private lateinit var miniArtist: TextView
-    private lateinit var miniToggle: ImageView
-    private lateinit var miniProgress: ProgressBar
+    private lateinit var miniToggle: RingButton
 
     private var deleting: Song? = null
     private val libraryListener: () -> Unit = { render() }
@@ -71,7 +70,7 @@ abstract class JesterActivity : Activity() {
         if (p == null || item == null) return
         miniTitle.text = item.mediaMetadata.title
         miniArtist.text = item.mediaMetadata.artist
-        Covers.load(miniCover, item.mediaId, dp(46))
+        Covers.load(miniCover, item.mediaId, dp(56))
         miniToggle.setImageResource(if (p.playWhenReady && p.isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
         miniToggle.contentDescription = if (p.isPlaying) "Pausar" else "Tocar"
         updateProgress()
@@ -80,7 +79,7 @@ abstract class JesterActivity : Activity() {
     private fun updateProgress() {
         val p = client.player ?: return
         val total = p.duration
-        miniProgress.progress = if (total > 0) (p.currentPosition * 1000 / total).toInt() else 0
+        miniToggle.progress = if (total > 0) p.currentPosition.toFloat() / total else 0f
     }
 
     protected fun setupScreen(title: String, showBack: Boolean) {
@@ -154,33 +153,38 @@ abstract class JesterActivity : Activity() {
     }
 
     private fun miniPlayer(): View = vertical().apply {
-        setBackgroundColor(Palette.SURFACE)
-        miniProgress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 1000
-            progressDrawable = android.graphics.drawable.ClipDrawable(
-                rounded(Palette.GOLD, 0f), Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL
-            )
+        val r = dpf(24f)
+        background = GradientDrawable().apply {
+            setColor(Palette.SURFACE)
+            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
         }
-        addView(miniProgress, lp(height = dp(3)))
-        val row = horizontal().apply { setPadding(dp(12), dp(8), dp(4), dp(8)) }
-        miniCover = coverView(10f, 24f)
-        row.addView(miniCover, lp(dp(46), dp(46)))
+        val row = horizontal().apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        miniCover = coverView(14f, 28f)
+        row.addView(miniCover, lp(dp(56), dp(56)))
         val texts = vertical()
-        miniTitle = text("", 15f).apply {
+        miniTitle = text("", 16.5f).apply {
             typeface = font(Weight.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        miniArtist = text("", 12.5f, Palette.MUTED).apply {
+        miniArtist = text("", 13f, Palette.MUTED).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
         texts.addView(miniTitle)
         texts.addView(miniArtist)
-        row.addView(texts, lp(0, WRAP, 1f).margins(l = dp(12)))
-        miniToggle = iconButton(R.drawable.ic_play, "Tocar", tint = Palette.GOLD) { client.toggle() }
-        row.addView(miniToggle, lp(dp(50), dp(50)))
+        row.addView(texts, lp(0, WRAP, 1f).margins(l = dp(16)))
         row.addView(iconButton(R.drawable.ic_next, "Próxima") { client.player?.seekToNextMediaItem() }, lp(dp(48), dp(48)))
+        miniToggle = RingButton(context).apply {
+            setImageResource(R.drawable.ic_play)
+            contentDescription = "Tocar"
+            imageTintList = ColorStateList.valueOf(Palette.GOLD)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = ripple(rounded(0, dpf(22f)))
+            stateListAnimator = pressScale()
+            setOnClickListener { client.toggle() }
+        }
+        row.addView(miniToggle, lp(dp(44), dp(44)).margins(l = dp(4)))
         addView(row)
         setOnClickListener { startActivity(Intent(context, PlayerActivity::class.java)) }
         show(false)
@@ -203,7 +207,7 @@ abstract class JesterActivity : Activity() {
     }
 
     /** Botões "Tocar" e "Aleatório" sobre a lista que está na tela. */
-    protected fun playRow(songs: () -> List<Song>, trailing: View? = null): LinearLayout = horizontal().apply {
+    protected fun playRow(songs: () -> List<Song>): LinearLayout = horizontal().apply {
         setPadding(dp(16), dp(10), dp(12), dp(4))
         fun small(label: String, icon: Int, style: BtnStyle, action: () -> Unit) = button(label, style, action).apply {
             setPadding(dp(14), dp(8), dp(16), dp(8))
@@ -215,8 +219,6 @@ abstract class JesterActivity : Activity() {
         }
         addView(small("Tocar", R.drawable.ic_play, BtnStyle.PRIMARY) { client.play(songs(), 0) }, lp(WRAP))
         addView(small("Aleatório", R.drawable.ic_shuffle, BtnStyle.SECONDARY) { client.shuffle(songs()) }, lp(WRAP).margins(l = dp(8)))
-        addView(View(context), lp(0, 1, 1f))
-        if (trailing != null) addView(trailing)
     }
 
     // Menu das músicas
