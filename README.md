@@ -39,7 +39,7 @@ Baixe o `Jester.apk` em **[Releases → latest](https://github.com/MatheusTogni/
 Requer JDK 17, Android SDK 35 e Gradle 8.9.
 
 ```bash
-gradle testDebugUnitTest assembleDebug
+gradle assembleDebug
 # APK em app/build/outputs/apk/debug/app-debug.apk
 ```
 

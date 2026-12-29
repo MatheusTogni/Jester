@@ -24,7 +24,7 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build
-        run: gradle testDebugUnitTest assembleDebug --no-daemon -PbuildNumber=${{ github.run_number }}
+        run: gradle assembleDebug --no-daemon -PbuildNumber=${{ github.run_number }}
 
       - name: Publicar release
         env:

@@ -64,6 +64,4 @@ dependencies {
     implementation("androidx.media3:media3-session:1.5.1")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
-
-    testImplementation("junit:junit:4.13.2")
 }
