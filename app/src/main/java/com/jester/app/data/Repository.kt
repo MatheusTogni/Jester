@@ -74,14 +74,18 @@ class Repository private constructor(context: Context) {
 
     fun isFavorite(path: String): Boolean = paths("SELECT path FROM favorites WHERE path = ?", path).isNotEmpty()
 
-    /** Alterna e devolve o novo estado. */
-    fun toggleFavorite(path: String): Boolean {
-        if (db.delete("favorites", "path = ?", arrayOf(path)) > 0) return false
-        db.insert("favorites", null, ContentValues().apply {
-            put("path", path)
-            put("added_at", System.currentTimeMillis())
-        })
-        return true
+    /** Avisados quando uma favorita muda, para o coração ficar igual no app e na notificação. */
+    val favoriteListeners = LinkedHashSet<() -> Unit>()
+
+    /** Sempre na thread principal. */
+    fun toggleFavorite(path: String) {
+        if (db.delete("favorites", "path = ?", arrayOf(path)) == 0) {
+            db.insert("favorites", null, ContentValues().apply {
+                put("path", path)
+                put("added_at", System.currentTimeMillis())
+            })
+        }
+        favoriteListeners.toList().forEach { it() }
     }
 
     fun savedVideo(videoId: String): Uri? =

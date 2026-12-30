@@ -57,7 +57,7 @@ class MainActivity : JesterActivity() {
     private lateinit var search: EditText
     private lateinit var updateSlot: LinearLayout
 
-    private val songAdapter = SongAdapter(onTap = { songs, i -> client.play(songs, i) }, onMenu = { songMenu(it) })
+    private val songAdapter = SongAdapter(onTap = { songs, i -> playAndOpen(songs, i) }, onMenu = { songMenu(it) })
     private val playlistAdapter = PlaylistAdapter(onTap = { open(it) }, onMenu = { playlistMenu(it) }, onNew = { newPlaylist() })
     private val prefs by lazy { getSharedPreferences("ui", Context.MODE_PRIVATE) }
     private val byName get() = prefs.getBoolean("sort_by_name", false)
@@ -197,7 +197,7 @@ class MainActivity : JesterActivity() {
         // O MediaStore pode devolver a mesma música por outro volume; o id no final é o que conta.
         val song = Library.songs.find { it.uri.lastPathSegment == Uri.parse(uri).lastPathSegment } ?: return
         pendingPlay = null
-        client.play(listOf(song), 0)
+        playAndOpen(listOf(song), 0)
     }
 
     // Lista

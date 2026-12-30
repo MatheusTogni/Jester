@@ -16,7 +16,7 @@ import com.jester.app.ui.songCount
 class PlaylistActivity : JesterActivity() {
 
     private val playlistId by lazy { intent.getLongExtra(EXTRA_ID, -1) }
-    private val adapter = SongAdapter(onTap = { songs, i -> client.play(songs, i) }, onMenu = { songMenu(it) })
+    private val adapter = SongAdapter(onTap = { songs, i -> playAndOpen(songs, i) }, onMenu = { songMenu(it) })
     private var dragging = false
 
     override fun onCreate(savedInstanceState: Bundle?) {

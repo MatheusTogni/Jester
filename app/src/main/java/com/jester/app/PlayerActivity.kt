@@ -6,10 +6,8 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -17,16 +15,12 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import com.jester.app.data.Repository
 import com.jester.app.player.PlayerClient
-import com.jester.app.player.path
-import com.jester.app.ui.Covers
+import com.jester.app.ui.CoverPager
 import com.jester.app.ui.Palette
 import com.jester.app.ui.WRAP
-import com.jester.app.ui.Weight
-import com.jester.app.ui.coverView
 import com.jester.app.ui.dialogBuilder
 import com.jester.app.ui.dp
 import com.jester.app.ui.duration
-import com.jester.app.ui.font
 import com.jester.app.ui.gradient
 import com.jester.app.ui.horizontal
 import com.jester.app.ui.iconButton
@@ -44,16 +38,16 @@ class PlayerActivity : Activity() {
     private val ticker = Handler(Looper.getMainLooper())
     private var seeking = false
 
-    private lateinit var cover: ImageView
-    private lateinit var title: TextView
-    private lateinit var artist: TextView
+    private lateinit var heading: TextView
+    private lateinit var pager: CoverPager
+    private var order: List<Int> = emptyList()
+    private val favoriteListener: () -> Unit = { pager.refreshFavorites() }
     private lateinit var seek: SeekBar
     private lateinit var elapsed: TextView
     private lateinit var total: TextView
     private lateinit var toggle: ImageView
     private lateinit var shuffle: ImageView
     private lateinit var repeat: ImageView
-    private lateinit var favorite: ImageView
 
     private val tick = object : Runnable {
         override fun run() {
@@ -72,11 +66,14 @@ class PlayerActivity : Activity() {
     override fun onStart() {
         super.onStart()
         client.connect()
+        repo.favoriteListeners += favoriteListener
+        pager.refreshFavorites()
         ticker.post(tick)
     }
 
     override fun onStop() {
         ticker.removeCallbacks(tick)
+        repo.favoriteListeners -= favoriteListener
         client.release()
         super.onStop()
     }
@@ -86,47 +83,23 @@ class PlayerActivity : Activity() {
             GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Palette.GREEN_DEEP, Palette.NIGHT)
         )
         setPadding(dp(12), dp(6), dp(12), dp(20))
+        clipToPadding = false
 
         val bar = horizontal()
         bar.addView(iconButton(R.drawable.ic_back, "Voltar") { finish() }, lp(dp(48), dp(48)))
-        bar.addView(text("Tocando agora", 15f, Palette.MUTED, bold = true).apply { gravity = Gravity.CENTER }, lp(0, WRAP, 1f))
+        heading = text("Tocando agora", 15f, Palette.MUTED, bold = true).apply { gravity = Gravity.CENTER }
+        bar.addView(heading, lp(0, WRAP, 1f))
         bar.addView(iconButton(R.drawable.ic_queue, "Fila") { showQueue() }, lp(dp(48), dp(48)))
         addView(bar)
 
-        // A capa ocupa o que sobrar da tela, sempre quadrada.
-        cover = coverView(28f, 110f)
-        val area = object : FrameLayout(context) {
-            override fun onMeasure(w: Int, h: Int) {
-                val side = minOf(MeasureSpec.getSize(w), MeasureSpec.getSize(h))
-                cover.layoutParams = LayoutParams(side, side, Gravity.CENTER)
-                super.onMeasure(w, h)
-            }
-        }
-        area.addView(cover)
-        addView(area, lp(height = 0, weight = 1f).margins(l = dp(16), t = dp(12), r = dp(16), b = dp(20)))
-
-        val names = horizontal()
-        val texts = vertical()
-        title = text("", 22f).apply {
-            typeface = font(Weight.BLACK)
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        artist = text("", 15f, Palette.MUTED).apply {
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        texts.addView(title)
-        texts.addView(artist)
-        names.addView(texts, lp(0, WRAP, 1f).margins(l = dp(16)))
-        favorite = iconButton(R.drawable.ic_heart_outline, "Favoritar") {
-            client.player?.currentMediaItem?.path?.takeIf { it.isNotEmpty() }?.let {
-                repo.toggleFavorite(it)
-                render()
-            }
-        }
-        names.addView(favorite, lp(dp(52), dp(52)))
-        addView(names)
+        pager = CoverPager(
+            context,
+            isFavorite = { repo.isFavorite(it) },
+            onFavorite = { repo.toggleFavorite(it) },
+            onSwipe = { page -> order.getOrNull(page)?.let { client.player?.seekToDefaultPosition(it) } }
+        )
+        // De borda a borda, para a capa entrar pelo canto da tela.
+        addView(pager, lp(height = 0, weight = 1f).margins(l = -dp(12), r = -dp(12)))
 
         seek = SeekBar(context).apply {
             max = 1000
@@ -200,9 +173,9 @@ class PlayerActivity : Activity() {
     private fun render() {
         val p = client.player ?: return
         val item = p.currentMediaItem
-        title.text = item?.mediaMetadata?.title ?: "Nada tocando"
-        artist.text = item?.mediaMetadata?.artist ?: ""
-        Covers.load(cover, item?.mediaId, 720)
+        heading.text = if (item == null) "Nada tocando" else "Tocando agora"
+        order = playOrder(p)
+        pager.show(order.map { p.getMediaItemAt(it) }, order.indexOf(p.currentMediaItemIndex))
         toggle.setImageResource(if (p.isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
         toggle.contentDescription = if (p.isPlaying) "Pausar" else "Tocar"
         fun ImageView.active(on: Boolean) {
@@ -211,16 +184,11 @@ class PlayerActivity : Activity() {
         shuffle.active(p.shuffleModeEnabled)
         repeat.active(p.repeatMode != Player.REPEAT_MODE_OFF)
         repeat.setImageResource(if (p.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat)
-        val loved = item != null && repo.isFavorite(item.path)
-        favorite.setImageResource(if (loved) R.drawable.ic_heart else R.drawable.ic_heart_outline)
-        favorite.imageTintList = ColorStateList.valueOf(if (loved) Palette.PINK_LIGHT else Palette.WHITE)
-        favorite.contentDescription = if (loved) "Remover das favoritas" else "Favoritar"
         updateProgress()
     }
 
-    /** Fila na ordem em que vai tocar, já considerando o aleatório. */
-    private fun showQueue() {
-        val p = client.player ?: return
+    /** Posições da fila na ordem em que vão tocar, já considerando o aleatório. */
+    private fun playOrder(p: Player): List<Int> {
         val timeline = p.currentTimeline
         val order = ArrayList<Int>()
         var i = timeline.getFirstWindowIndex(p.shuffleModeEnabled)
@@ -228,6 +196,12 @@ class PlayerActivity : Activity() {
             order += i
             i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, p.shuffleModeEnabled)
         }
+        return order
+    }
+
+    private fun showQueue() {
+        val p = client.player ?: return
+        val order = playOrder(p)
         if (order.isEmpty()) return
         val names = order.map { p.getMediaItemAt(it).mediaMetadata.run { "$title\n$artist" } }
         val current = order.indexOf(p.currentMediaItemIndex)

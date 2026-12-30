@@ -2,6 +2,7 @@ package com.jester.app.player
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -9,19 +10,26 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.jester.app.PlayerActivity
 import com.jester.app.R
+import com.jester.app.data.Repository
 
 /** Toca em segundo plano; o Media3 cuida da notificação, tela de bloqueio, fones e foco de áudio. */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
+    private val repo by lazy { Repository.get(this) }
+    private val favoriteListener: () -> Unit = { updateButtons() }
+    private var shownFavorite: Boolean? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -59,6 +67,7 @@ class PlaybackService : MediaSessionService() {
                         Player.EVENT_REPEAT_MODE_CHANGED
                     )
                 ) SavedQueue.save(this@PlaybackService, player)
+                if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) updateButtons()
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -84,11 +93,45 @@ class PlaybackService : MediaSessionService() {
                 )
             )
             .build()
+        updateButtons()
+        repo.favoriteListeners += favoriteListener
+    }
+
+    /** Coração e fechar, ao lado dos controles na notificação e na tela de bloqueio. */
+    private fun updateButtons() {
+        val session = session ?: return
+        val favorite = session.player.currentMediaItem?.path?.let { repo.isFavorite(it) } ?: false
+        if (favorite == shownFavorite) return
+        shownFavorite = favorite
+        session.setCustomLayout(
+            listOf(
+                CommandButton.Builder(if (favorite) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
+                    .setCustomIconResId(if (favorite) R.drawable.ic_heart else R.drawable.ic_heart_outline)
+                    .setDisplayName(if (favorite) "Remover das favoritas" else "Favoritar")
+                    .setSessionCommand(FAVORITE)
+                    .build(),
+                CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                    .setCustomIconResId(R.drawable.ic_close)
+                    .setDisplayName("Fechar")
+                    .setSessionCommand(CLOSE)
+                    .build()
+            )
+        )
+    }
+
+    /** Parar o player tira a notificação; a fila e o ponto da música ficam guardados. */
+    private fun close() {
+        val player = session?.player ?: return
+        SavedQueue.save(this, player)
+        player.pause()
+        player.stop()
+        stopSelf()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onDestroy() {
+        repo.favoriteListeners -= favoriteListener
         session?.run {
             SavedQueue.save(this@PlaybackService, player)
             player.release()
@@ -99,6 +142,27 @@ class PlaybackService : MediaSessionService() {
     }
 
     private inner class Callback : MediaSession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+            MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(FAVORITE).add(CLOSE).build()
+                )
+                .build()
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle
+        ): ListenableFuture<SessionResult> {
+            when (customCommand.customAction) {
+                FAVORITE.customAction ->
+                    session.player.currentMediaItem?.path?.takeIf { it.isNotEmpty() }?.let { repo.toggleFavorite(it) }
+                CLOSE.customAction -> close()
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
         /** A tela manda só o id (o endereço da música no MediaStore); aqui ele vira algo tocável. */
         override fun onAddMediaItems(
             mediaSession: MediaSession,
@@ -122,5 +186,8 @@ class PlaybackService : MediaSessionService() {
         }
     }
 }
+
+private val FAVORITE = SessionCommand("com.jester.app.FAVORITE", Bundle.EMPTY)
+private val CLOSE = SessionCommand("com.jester.app.CLOSE", Bundle.EMPTY)
 
 private fun playable(item: MediaItem): MediaItem = item.buildUpon().setUri(item.mediaId).build()

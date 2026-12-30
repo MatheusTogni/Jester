@@ -53,12 +53,14 @@ class PlayerClient(private val context: Context, private val onChange: () -> Uni
         if (p != null) action(p) else pending += action
     }
 
-    fun play(songs: List<Song>, index: Int) = run { p ->
+    /** [onStarted] roda depois que a fila já foi entregue ao serviço. */
+    fun play(songs: List<Song>, index: Int, onStarted: () -> Unit = {}) = run { p ->
         if (index !in songs.indices) return@run
         p.shuffleModeEnabled = false
         p.setMediaItems(songs.map { it.toMediaItem() }, index, C.TIME_UNSET)
         p.prepare()
         p.play()
+        onStarted()
     }
 
     fun shuffle(songs: List<Song>) = run { p ->

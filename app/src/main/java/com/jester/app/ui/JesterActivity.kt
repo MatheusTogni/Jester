@@ -51,6 +51,7 @@ abstract class JesterActivity : Activity() {
 
     private var deleting: Song? = null
     private val libraryListener: () -> Unit = { render() }
+    private val favoriteListener: () -> Unit = { render() }
     private val ticker = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -194,6 +195,7 @@ abstract class JesterActivity : Activity() {
         super.onStart()
         client.connect()
         Library.addListener(libraryListener)
+        repo.favoriteListeners += favoriteListener
         Library.refresh(this)
         ticker.post(tick)
         render()
@@ -202,9 +204,14 @@ abstract class JesterActivity : Activity() {
     override fun onStop() {
         ticker.removeCallbacks(tick)
         Library.removeListener(libraryListener)
+        repo.favoriteListeners -= favoriteListener
         client.release()
         super.onStop()
     }
+
+    /** Toca e já abre a tela grande da música. */
+    protected fun playAndOpen(songs: List<Song>, index: Int) =
+        client.play(songs, index) { startActivity(Intent(this, PlayerActivity::class.java)) }
 
     /** Botões "Tocar" e "Aleatório" sobre a lista que está na tela. */
     protected fun playRow(songs: () -> List<Song>): LinearLayout = horizontal().apply {
@@ -233,7 +240,6 @@ abstract class JesterActivity : Activity() {
             "Adicionar à playlist" to { choosePlaylist(song) },
             (if (favorite) "Remover das favoritas" else "Favoritar") to {
                 repo.toggleFavorite(song.path)
-                render()
             },
             "Excluir do celular" to { delete(song) }
         )
