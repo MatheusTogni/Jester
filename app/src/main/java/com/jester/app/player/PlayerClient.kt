@@ -63,6 +63,28 @@ class PlayerClient(private val context: Context, private val onChange: () -> Uni
         onStarted()
     }
 
+    /** Toque numa música da lista: se já é a que está tocando, continua do mesmo ponto. */
+    fun open(songs: List<Song>, index: Int, onStarted: () -> Unit) = run { p ->
+        val id = songs.getOrNull(index)?.uri?.toString() ?: return@run
+        if (p.currentMediaItem?.mediaId != id) {
+            play(songs, index, onStarted)
+            return@run
+        }
+        val queue = List(p.mediaItemCount) { p.getMediaItemAt(it).mediaId }
+        if (queue != songs.map { it.uri.toString() }) {
+            // Veio de outra lista: troca as músicas em volta, sem interromper a atual.
+            val current = p.currentMediaItemIndex
+            p.removeMediaItems(current + 1, p.mediaItemCount)
+            p.removeMediaItems(0, current)
+            p.addMediaItems(songs.drop(index + 1).map { it.toMediaItem() })
+            p.addMediaItems(0, songs.take(index).map { it.toMediaItem() })
+        }
+        if (p.playbackState == Player.STATE_IDLE) p.prepare()
+        if (p.playbackState == Player.STATE_ENDED) p.seekToDefaultPosition()
+        p.play()
+        onStarted()
+    }
+
     fun shuffle(songs: List<Song>) = run { p ->
         if (songs.isEmpty()) return@run
         p.shuffleModeEnabled = true

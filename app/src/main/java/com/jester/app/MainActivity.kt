@@ -41,7 +41,6 @@ import com.jester.app.ui.promptName
 import com.jester.app.ui.ripple
 import com.jester.app.ui.rounded
 import com.jester.app.ui.show
-import com.jester.app.ui.songCount
 import com.jester.app.ui.text
 import com.jester.app.ui.vertical
 import com.jester.app.update.Updater
@@ -203,7 +202,7 @@ class MainActivity : JesterActivity() {
     // Lista
 
     private fun tabs(): View = horizontal().apply {
-        setPadding(dp(16), dp(14), dp(16), dp(6))
+        setPadding(dp(16), dp(12), dp(16), dp(6))
         Tab.entries.forEach { t ->
             val view = text(t.label, 15f, bold = true).apply {
                 gravity = Gravity.CENTER
@@ -225,7 +224,7 @@ class MainActivity : JesterActivity() {
             view.background = ripple(rounded(if (on) Palette.GOLD else Palette.SURFACE, dpf(20f)))
             view.setTextColor(if (on) Palette.INK else Palette.MUTED)
         }
-        setHeader("Jester", "${songCount(Library.songs.size)} • v${BuildConfig.VERSION_NAME}")
+        setHeader("Jester")
         val query = fold(search.text.toString().trim())
         if (tab == Tab.PLAYLISTS) renderPlaylists(query) else renderSongs(query)
         playPending()

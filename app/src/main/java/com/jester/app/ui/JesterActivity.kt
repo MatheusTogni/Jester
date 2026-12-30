@@ -90,13 +90,10 @@ abstract class JesterActivity : Activity() {
 
         val header = horizontal().apply {
             background = HarlequinDrawable(Palette.GREEN, Palette.GREEN_DEEP, dpf(84f))
-            setPadding(dp(if (showBack) 4 else 16), dp(12), dp(10), dp(12))
+            setPadding(dp(if (showBack) 4 else 16), dp(8), dp(4), dp(8))
+            minimumHeight = dp(64)
         }
-        if (showBack) {
-            header.addView(iconButton(R.drawable.ic_back, "Voltar") { finish() }, lp(dp(48), dp(48)))
-        } else {
-            header.addView(ImageView(this).apply { setImageResource(R.drawable.hat) }, lp(dp(54), dp(54)).margins(r = dp(12)))
-        }
+        if (showBack) header.addView(iconButton(R.drawable.ic_back, "Voltar") { finish() }, lp(dp(48), dp(48)))
         val titles = vertical()
         titleView = text(title, 25f).apply {
             typeface = font(Weight.BLACK)
@@ -134,9 +131,10 @@ abstract class JesterActivity : Activity() {
         setContentView(root)
     }
 
-    protected fun setHeader(title: String, subtitle: String) {
+    protected fun setHeader(title: String, subtitle: String = "") {
         titleView.text = title
         subtitleView.text = subtitle
+        subtitleView.show(subtitle.isNotEmpty())
     }
 
     protected fun addHeaderIcon(icon: Int, description: String, onClick: () -> Unit) {
@@ -211,7 +209,7 @@ abstract class JesterActivity : Activity() {
 
     /** Toca e já abre a tela grande da música. */
     protected fun playAndOpen(songs: List<Song>, index: Int) =
-        client.play(songs, index) { startActivity(Intent(this, PlayerActivity::class.java)) }
+        client.open(songs, index) { startActivity(Intent(this, PlayerActivity::class.java)) }
 
     /** Botões "Tocar" e "Aleatório" sobre a lista que está na tela. */
     protected fun playRow(songs: () -> List<Song>): LinearLayout = horizontal().apply {
