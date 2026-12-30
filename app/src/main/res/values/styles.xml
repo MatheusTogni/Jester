@@ -11,6 +11,20 @@
         <item name="android:windowBackground">#FF04352F</item>
     </style>
 
+    <!-- Transparente para a lista aparecer atrás quando o player é arrastado para baixo. -->
+    <style name="PlayerTheme" parent="AppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@style/PlayerAnimation</item>
+    </style>
+
+    <style name="PlayerAnimation" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/player_open</item>
+        <item name="android:activityOpenExitAnimation">@anim/player_stay</item>
+        <item name="android:activityCloseEnterAnimation">@anim/player_stay</item>
+        <item name="android:activityCloseExitAnimation">@anim/player_close</item>
+    </style>
+
     <style name="AppDialog" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:fontFamily">@font/nunito</item>
         <item name="android:windowBackground">@drawable/dialog_bg</item>

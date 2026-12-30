@@ -34,7 +34,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".PlayerActivity" android:launchMode="singleTop" />
+        <activity android:name=".PlayerActivity" android:launchMode="singleTop" android:theme="@style/PlayerTheme" />
         <activity android:name=".PlaylistActivity" />
 
         <!-- Única entrada de download: o botão Compartilhar do YouTube. -->

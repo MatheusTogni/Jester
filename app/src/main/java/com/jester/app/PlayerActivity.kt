@@ -1,6 +1,7 @@
 package com.jester.app
 
 import android.app.Activity
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -16,6 +17,7 @@ import androidx.media3.common.Player
 import com.jester.app.data.Repository
 import com.jester.app.player.PlayerClient
 import com.jester.app.ui.CoverPager
+import com.jester.app.ui.DragDownLayout
 import com.jester.app.ui.Palette
 import com.jester.app.ui.WRAP
 import com.jester.app.ui.dialogBuilder
@@ -60,8 +62,20 @@ class PlayerActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Palette.GREEN_DEEP
         window.navigationBarColor = Palette.NIGHT
-        setContentView(layout())
+        setContentView(DragDownLayout(this) { close(animate = false) }.apply { addView(this@PlayerActivity.layout()) })
     }
+
+    /** Volta para a lista; aberto pela notificação, pode não haver nenhuma tela atrás. */
+    @Suppress("DEPRECATION")
+    private fun close(animate: Boolean = true) {
+        if (isTaskRoot) startActivity(Intent(this, MainActivity::class.java))
+        finish()
+        if (!animate) overridePendingTransition(0, 0)
+    }
+
+    @Suppress("DEPRECATION")
+    @Deprecated("API da Activity do sistema")
+    override fun onBackPressed() = close()
 
     override fun onStart() {
         super.onStart()
@@ -86,7 +100,7 @@ class PlayerActivity : Activity() {
         clipToPadding = false
 
         val bar = horizontal()
-        bar.addView(iconButton(R.drawable.ic_back, "Voltar") { finish() }, lp(dp(48), dp(48)))
+        bar.addView(iconButton(R.drawable.ic_back, "Voltar") { close() }, lp(dp(48), dp(48)))
         heading = text("Tocando agora", 15f, Palette.MUTED, bold = true).apply { gravity = Gravity.CENTER }
         bar.addView(heading, lp(0, WRAP, 1f))
         bar.addView(iconButton(R.drawable.ic_queue, "Fila") { showQueue() }, lp(dp(48), dp(48)))
