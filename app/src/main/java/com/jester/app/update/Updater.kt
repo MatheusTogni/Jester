@@ -7,6 +7,7 @@ import android.content.pm.PackageInstaller
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.jester.app.BuildConfig
 import org.json.JSONObject
 import java.io.File
@@ -41,14 +42,21 @@ object Updater {
     var onConfirm: ((Intent) -> Unit)? = null
 
     private val main = Handler(Looper.getMainLooper())
-    private var checked = false
+    private const val CHECK_INTERVAL_MS = 60_000L
+
+    @Volatile private var checking = false
+    @Volatile private var lastCheck: Long? = null
 
     private fun notifyChanged() = main.post { listener?.invoke() }
 
-    /** Procura uma versão nova uma vez por processo. */
+    /**
+     * Procura uma versão nova; chamado sempre que a tela inicial aparece, porque o processo pode
+     * ficar vivo por dias. Consulta no máximo uma vez por minuto; se falhar, tenta na próxima abertura.
+     */
     fun check() {
-        if (checked) return
-        checked = true
+        val last = lastCheck
+        if (checking || (last != null && SystemClock.elapsedRealtime() - last < CHECK_INTERVAL_MS)) return
+        checking = true
         Thread {
             try {
                 val json = JSONObject(httpGet(BASE_URL + "version.json").bufferedReader().use { it.readText() })
@@ -61,8 +69,11 @@ object Updater {
                     available = release
                     notifyChanged()
                 }
-            } catch (_: Exception) {
-                checked = false
+                lastCheck = SystemClock.elapsedRealtime()
+            } catch (e: Exception) {
+                android.util.Log.w("Jester", "Não foi possível verificar atualizações", e)
+            } finally {
+                checking = false
             }
         }.start()
     }

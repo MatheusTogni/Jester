@@ -61,7 +61,8 @@ class MainActivity : JesterActivity() {
     private val prefs by lazy { getSharedPreferences("ui", Context.MODE_PRIVATE) }
     private val byName get() = prefs.getBoolean("sort_by_name", false)
 
-    private var updateDismissed = false
+    /** Versão recusada em "Agora não"; uma mais nova volta a mostrar o card. */
+    private var dismissedVersion = 0
     private var installAfterPermission = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,7 +84,6 @@ class MainActivity : JesterActivity() {
         top.addView(search, lp().margins(l = dp(16), t = dp(14), r = dp(16)))
         top.addView(tabs())
 
-        Updater.check()
         if (savedInstanceState == null) {
             askPermissions()
             handlePlay(intent)
@@ -138,6 +138,7 @@ class MainActivity : JesterActivity() {
         Updater.listener = { refreshUpdateCard() }
         Updater.onConfirm = { startActivity(it) }
         refreshUpdateCard()
+        Updater.check()
     }
 
     override fun onStop() {
@@ -302,7 +303,7 @@ class MainActivity : JesterActivity() {
     /** Card no topo quando há versão nova. Nada é baixado até o usuário tocar em "Atualizar". */
     private fun updateCard(): View? {
         val release = Updater.available ?: return null
-        if (updateDismissed) return null
+        if (release.versionCode <= dismissedVersion) return null
 
         val box = card()
         box.background = rounded(Palette.SURFACE, dpf(CARD_RADIUS), Palette.GOLD, dp(2))
@@ -338,7 +339,7 @@ class MainActivity : JesterActivity() {
             }
             else -> {
                 actions.addView(button("Agora não", BtnStyle.GHOST) {
-                    updateDismissed = true
+                    dismissedVersion = release.versionCode
                     refreshUpdateCard()
                 }, lp(WRAP))
                 val label = if (Updater.phase == Updater.Phase.FAILED) "Tentar de novo" else "Atualizar"
